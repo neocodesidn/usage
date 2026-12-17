@@ -1,5 +1,6 @@
-node_modules/
-dist/
-.vercel/
-.env*
+.env
+.env.*
 !.env.example
+data/
+node_modules/
+*.log

@@ -1,0 +1,1 @@
+module.exports = { apps: [{ name: 'neochat', script: 'src/index.js', cwd: __dirname, node_args: '--env-file=.env', instances: 1, exec_mode: 'fork', autorestart: true, restart_delay: 3000, kill_timeout: 340000 }] };

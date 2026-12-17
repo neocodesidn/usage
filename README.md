@@ -1,43 +1,44 @@
-# NeoUsage — Inferway account monitor (MVP)
+# NeoChat — Telegram × 9Router
 
-Private mobile-friendly React/Vite dashboard with Vercel Node.js Functions. The server performs only GET requests to `/v1/usage` and `/v1/billing`. No inference, credential rotation, scraping, or quota pooling. Only monitor accounts you are authorized to manage and comply with Inferway's terms.
+Bot Telegram pribadi, tanpa prefix atau slash command untuk percakapan. Menggunakan Node.js 22+, native fetch, Telegram Bot API long polling dan OpenAI-compatible API 9Router. Tidak membutuhkan port publik, webhook, SQLite, atau dependency npm.
 
-## Deploy to Vercel
+## Setup
 
-1. Extract the ZIP, push this directory's contents to a private GitHub repository (never commit credentials).
-2. Import the repository into Vercel, select Vite, use Node.js 22 or newer supported by Vercel. Build command `npm run build`, output `dist`.
-3. Under Settings > Environment Variables, create `ADMIN_TOKEN` and `INFERWAY_ACCOUNTS` (server-only, never prefix with `VITE_`). Mark as sensitive where available. Generate the admin token locally with `openssl rand -hex 32`.
-4. Set `INFERWAY_ACCOUNTS` to a single JSON array, for example:
-   ```json
-   [{"id":"account-01","name":"Personal","key":"inferway_live_REPLACE_ME"},{"id":"account-02","name":"Project","key":"inferway_live_REPLACE_ME_2"}]
-   ```
-   Use one API key per actual account. To add or remove accounts, update the variable and redeploy. Vercel environment variable size limits apply.
-5. Deploy/redeploy, open the HTTPS URL, enter `ADMIN_TOKEN`. Do not share the token. It stays in browser memory until logout/reload. Enable additional Vercel deployment protection if available.
+1. Buat bot baru melalui @BotFather dan salin token. Jangan bagikan token maupun API key.
+2. Ekstrak ZIP di VPS atau Termux Ubuntu. Masuk ke direktori `NeoChat-9Router`.
+3. Jalankan `cp .env.example .env`, kemudian `nano .env`. Isi token Telegram, URL 9Router, API key dan ID model/Combo. URL yang disediakan hanyalah contoh yang bisa diganti.
+4. Untuk melihat daftar model, jalankan `npm run models`. Salin ID persis ke `ROUTER_MODEL`. Combo diatur di dashboard 9Router, bukan di bot.
+5. Isi `TELEGRAM_ALLOWED_USERS` dengan ID numerik akun Telegram kamu. Jika belum tahu, biarkan kosong, jalankan `npm start`, lalu kirim pesan apa saja ke bot. Log akan menampilkan `[access] Ditolak: Telegram user ID ...`. Hentikan dengan Ctrl+C, isi ID, lalu jalankan ulang. Jika ingin beberapa pengguna, pisahkan ID dengan koma. Allowlist kosong tidak pernah mengizinkan akses.
+6. Jalankan `npm start` untuk mencoba. Buka private chat bot, tekan Start jika Telegram meminta, kemudian kirim pesan biasa. Tidak perlu `/ask`, mention, atau prefix.
 
-## Verify provider access first
+## PM2 (VPS, jika PM2 sudah tersedia)
 
-The Inferway docs list usage and billing as Console API endpoints but do not establish that ordinary API keys can access them or provide a definitive response schema. Test one owned account locally (Bash):
-
-```bash
-read -rsp 'Inferway API key: ' KEY; echo
-for endpoint in usage billing; do
-  curl -sS --max-time 15 -w '\nHTTP %{http_code}\n' \
-    -H "Authorization: Bearer $KEY" "https://api.inferway.ai/v1/$endpoint"
-done
-unset KEY
+```sh
+pm2 start ecosystem.config.cjs
+pm2 save
+pm2 logs neochat
 ```
 
-Do not share the key or unredacted account data. Share HTTP status and field names only if troubleshooting. If the response is 401/403, the endpoint may require a different officially supported account credential; consult Inferway support. No attempt to bypass authentication. For 200 but unmapped data, the adapter needs the actual documented response schema. It deliberately never fabricates daily usage, balances or percentages, and displays numeric allowlisted fields only. The reporting window is provider-defined; the reset timer is informational and based on the published 00:00 UTC reset for eligible free models, not an assertion of the returned usage window.
+Setelah mengubah `.env`, jalankan `pm2 restart neochat`. Jangan jalankan `npm start` bersamaan dengan PM2. Gunakan satu proses untuk satu token. VPS tetap perlu internet keluar ke Telegram dan 9Router; tidak perlu membuka port masuk. Jika memakai Termux, Android dapat menghentikan proses latar belakang.
 
-## Local development
+## Perilaku
 
-`npm install`, then `npx vercel dev` with `.env.local` populated from `.env.example` (or Vercel environment variables). Plain `npm run dev` serves only the frontend and cannot run the API functions. `npm test` uses Node built-in tests; no dependency install needed for tests.
+- Private chat saja; grup diabaikan. Pesan teks otomatis dikirim ke `POST /v1/chat/completions`.
+- Model/Combo configurable, indikator typing, output panjang dipecah, dan penanganan timeout/rate limit.
+- Riwayat per user disimpan dalam `data/<telegram-id>.json`, maksimum 12 pasangan pesan secara default serta batas karakter. Bukan memory tak terbatas. Percakapan dikirim ke 9Router dan provider yang dipilih untuk menghasilkan jawaban. Data lokal berupa JSON tanpa enkripsi; jangan menyimpan informasi sensitif. Hapus file riwayat saat proses bot berhenti jika perlu mengosongkan konteks.
+- Output plain text (Markdown mentah mungkin terlihat), belum mendukung gambar, voice, file atau streaming token. Tidak ada web dashboard atau akses shell.
+- Satu polling worker memproses pesan berurutan; restart mendadak dapat mengulang update yang belum diakui Telegram. Cocok untuk penggunaan pribadi, bukan trafik besar.
 
-## Status and scope
+## Troubleshooting
 
-- Six mocked backend tests pass. Live API, Vercel deployment, frontend build and browser rendering have not been verified. The authoring environment could not resolve the npm registry.
-- Auto-refresh every 120 seconds is opt-in and runs only while the page is visible; it is not a background service. Checks run in batches of three accounts.
-- No database, CRUD UI, persistent history, webhook alerts, or quota progress bars in this MVP. Server-side environment config is used until Inferway account access and quota schema are verified. Add Neon + encrypted storage after that if needed.
-- Private dashboard is noindex; this is not an SEO/public landing page. A strong random token is required. Add deployment protection or identity-aware authentication before exposing to wider audiences.
+- `401/403`: cek API key 9Router dan izin model; jika log startup gagal, cek token Telegram.
+- `404`: jalankan `npm run models` dan pastikan URL benar.
+- `429`: cek kuota provider / fallback combo pada dashboard 9Router.
+- `409`: hentikan proses bot lain. Jika token sebelumnya memakai webhook, hapus webhook melalui Bot API `deleteWebhook` tanpa membuang pending updates bila masih dibutuhkan.
+- `timeout/network`: cek apakah VPS dapat mengakses kedua layanan dan 9Router online. URL `localhost` hanya bekerja jika 9Router berada di mesin yang sama.
 
-References: https://inferway.ai/docs ; https://inferway.ai/aup ; https://vercel.com/docs/frameworks/frontend/vite
+## Test
+
+`npm test` menggunakan mock API, tidak memerlukan token. Uji langsung dengan Telegram dan endpoint 9Router milikmu tetap diperlukan.
+
+Referensi: https://core.telegram.org/bots/api dan https://github.com/decolua/9router
